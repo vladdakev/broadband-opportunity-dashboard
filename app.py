@@ -181,6 +181,7 @@ fig.update_layout(
     ),
 )
 fig.update_geos(
+    bgcolor="#0E0D16",
     landcolor="#1E1B2E",
     oceancolor="#0E0D16",
     lakecolor="#0E0D16",
