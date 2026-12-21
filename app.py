@@ -161,7 +161,7 @@ fig.update_traces(
 )
 fig.update_layout(
     margin={"r": 0, "t": 0, "l": 0, "b": 50},
-    height=520,
+    height=460,
     paper_bgcolor="rgba(0,0,0,0)",
     plot_bgcolor="rgba(0,0,0,0)",
     hoverlabel=dict(
@@ -181,7 +181,6 @@ fig.update_layout(
     ),
 )
 fig.update_geos(
-    visible=False,
     landcolor="#1E1B2E",
     oceancolor="#0E0D16",
     lakecolor="#0E0D16",
