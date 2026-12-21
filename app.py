@@ -1,6 +1,6 @@
 """Broadband Opportunity Dashboard — National.
 
-Scores every U.S. county 0-100 on broadband investment opportunity,
+Scores every U.S. county 0–100 on broadband investment opportunity,
 from public FCC Broadband Data Collection (June 2026) and Census ACS
 5-year 2024 data. No Verizon IP; all data is public.
 
@@ -10,7 +10,8 @@ planning region, which does not line up with the FCC's county geography.
 De Baca County, NM is excluded: the Census reports no median household
 income for it. Four counties (three Alaska census areas and Oglala
 Lakota County, SD) appear in the table but not on the map, because the
-county boundary file predates them.
+county shapes predate them. Puerto Rico's 78 municipios are scored in
+the table but fall outside the map frame.
 """
 
 import json
@@ -39,8 +40,8 @@ WEIGHTS = {
 @st.cache_data
 def load_data(scores_csv, geojson_path):
     # File paths are arguments (not globals) so the cache key changes
-    # whenever the data files change; otherwise a redeploy can serve
-    # stale data after the file names switch.
+    # whenever the data files change; otherwise a redeploy can serve stale
+    # data after the file names switch.
     df = pd.read_csv(scores_csv, dtype={"fips": str})
     with open(geojson_path) as fh:
         geo = json.load(fh)
@@ -63,24 +64,40 @@ def _tier(score):
 
 df["tier"] = df["score"].map(_tier)
 
-st.title("Broadband Opportunity Dashboard")
-st.subheader("National — every U.S. county scored on broadband investment opportunity")
-st.caption(
-    "FCC Broadband Data Collection, availability as of June 30, 2026 "
-    "(published Dec 8, 2026) · Census ACS 5-year 2024 · "
-    "Score 0–100, higher means more opportunity · "
-    f"{N:,} counties"
+# --- Header ---
+st.markdown(
+    '<div style="font-size:12px;letter-spacing:0.18em;font-weight:600;'
+    'opacity:0.6;margin-bottom:2px">BROADBAND OPPORTUNITY &middot; FCC + CENSUS</div>'
+    '<div style="font-size:42px;font-weight:800;line-height:1.05">'
+    'Broadband Opportunity Dashboard</div>'
+    '<div style="font-size:19px;font-weight:600;opacity:0.85;margin-top:6px">'
+    'National &mdash; every U.S. county scored on broadband investment '
+    'opportunity</div>'
+    '<div style="font-size:13px;opacity:0.6;margin-top:4px">'
+    'FCC Broadband Data Collection, availability as of June 30, 2026 '
+    '(published Dec 8, 2026) &middot; Census ACS 5-year 2024 &middot; '
+    'Score 0&ndash;100, higher means more opportunity &middot; '
+    f"{N:,} counties</div>"
+    '<div style="height:3px;width:120px;border-radius:2px;margin:14px 0 18px 0;'
+    'background:linear-gradient(90deg,#5EEAD4,#7C6FF0)"></div>',
+    unsafe_allow_html=True,
 )
 
 # --- KPIs ---
-# Custom cards instead of st.metric: metric values never wrap, so a long
-# county name ("Claiborne Parish, Louisiana") gets cut off with an
-# ellipsis. These cards wrap the county name onto a second line.
-def kpi_card(label, value, sub=""):
+# Rounded cards (not st.metric: metric values never wrap, so a long county
+# name gets cut off with an ellipsis). The strip shares the map's dark
+# surface language, so it reads as one band flowing into the map below.
+def kpi_card(label, value, sub="", accent=False):
+    accent_css = "border-top:3px solid #5EEAD4;" if accent else ""
+    value_css = "color:#5EEAD4;" if accent else ""
     st.markdown(
-        f'<div style="line-height:1.25">'
-        f'<div style="font-size:13px;opacity:0.65">{label}</div>'
-        f'<div style="font-size:30px;font-weight:700;line-height:1.15">{value}</div>'
+        f'<div style="background:rgba(127,127,127,0.08);'
+        f'border:1px solid rgba(127,127,127,0.18);border-radius:14px;'
+        f'padding:14px 16px;line-height:1.25;{accent_css}">'
+        f'<div style="font-size:12px;letter-spacing:0.08em;font-weight:600;'
+        f'opacity:0.65">{label.upper()}</div>'
+        f'<div style="font-size:30px;font-weight:700;line-height:1.15;'
+        f'{value_css}">{value}</div>'
         f'<div style="font-size:13px;opacity:0.8">{sub}</div></div>',
         unsafe_allow_html=True,
     )
@@ -92,7 +109,7 @@ high_gap = int((df["gig_gap_pct"] > 75).sum())
 total_unsub = int((df["unsub_pct"] / 100 * df["households"]).sum())
 c1, c2, c3, c4 = st.columns(4)
 with c1:
-    kpi_card("Highest opportunity", f"{top['score']}", top["county"])
+    kpi_card("Highest opportunity", f"{top['score']}", top["county"], accent=True)
 with c2:
     kpi_card("Median county score", f"{median_score:.1f}", f"across {N:,} counties")
 with c3:
@@ -101,24 +118,30 @@ with c4:
     kpi_card("Unsubscribed households nationwide", f"{total_unsub:,}", "")
 
 # --- Map ---
-st.markdown("### Where the opportunity is")
-fig = px.choropleth_mapbox(
+st.markdown(
+    '<div style="font-size:12px;letter-spacing:0.14em;font-weight:600;'
+    'opacity:0.55;margin:20px 0 6px 0">WHERE THE OPPORTUNITY IS &middot; '
+    'HOVER A COUNTY FOR DETAIL</div>',
+    unsafe_allow_html=True,
+)
+# Editorial U.S. map: Plotly's "usa" scope centers the country by
+# construction, with Alaska and Hawaii as insets — no manual zoom or
+# center to get wrong. Bright mint = high opportunity on a dark map.
+fig = px.choropleth(
     df,
     geojson=geo,
     locations="fips",
-    featureidkey="id",
+    featureidkey="properties.GEOID",
+    locationmode="geojson-id",
     color="score",
+    scope="usa",
     color_continuous_scale=[
-        (0.0, "#E6FFF9"),
-        (0.35, "#5EEAD4"),
-        (0.7, "#7C6FF0"),
-        (1.0, "#2D2A4A"),
+        (0.0, "#2D2A4A"),
+        (0.35, "#7C6FF0"),
+        (0.7, "#5EEAD4"),
+        (1.0, "#E6FFF9"),
     ],
     range_color=(df["score"].min(), df["score"].max()),
-    mapbox_style="carto-positron",
-    zoom=3.1,
-    center={"lat": 39.8, "lon": -98.6},
-    opacity=0.85,
     hover_name="county",
     custom_data=["gig_gap_pct", "unsub_pct", "med_income", "units", "tier"],
 )
@@ -132,17 +155,42 @@ fig.update_traces(
         "<span style=\"color:#A8A5BC\">Median income</span> · $%{customdata[2]:,.0f}<br>"
         "<span style=\"color:#A8A5BC\">Serviceable locations</span> · %{customdata[3]:,.0f}<br>"
         "<extra></extra>"
-    )
+    ),
+    marker_line_color="#0E0D16",
+    marker_line_width=0.3,
 )
 fig.update_layout(
-    margin={"r": 0, "t": 0, "l": 0, "b": 0},
-    height=560,
+    margin={"r": 0, "t": 0, "l": 0, "b": 50},
+    height=520,
+    paper_bgcolor="rgba(0,0,0,0)",
+    plot_bgcolor="rgba(0,0,0,0)",
     hoverlabel=dict(
         bgcolor="#1E1B2E",
         bordercolor="#5EEAD4",
         font=dict(color="#FFFFFF", size=14, family="Inter, system-ui, sans-serif"),
         align="left",
     ),
+    coloraxis_colorbar=dict(
+        orientation="h",
+        y=-0.12,
+        x=0.5,
+        xanchor="center",
+        len=0.45,
+        thickness=14,
+        title=dict(text="Opportunity score", side="top"),
+    ),
+)
+fig.update_geos(
+    visible=False,
+    landcolor="#1E1B2E",
+    oceancolor="#0E0D16",
+    lakecolor="#0E0D16",
+    subunitcolor="#3A3654",
+    showland=True,
+    showocean=True,
+    showlakes=True,
+    showsubunits=True,
+    subunitwidth=0.5,
 )
 st.plotly_chart(fig, use_container_width=True)
 
@@ -217,19 +265,16 @@ with st.expander("How the score works"):
         planning region, which does not line up with the FCC's county
         geography. De Baca County, NM is excluded because the Census
         reports no median household income for it. Four counties appear
-        in the table but not on the map because the boundary file
-        predates them (three Alaska census areas and Oglala Lakota
-        County, SD).
+        in the table but not on the map because the county shapes
+        predate them (three Alaska census areas and Oglala Lakota
+        County, SD). Puerto Rico's 78 municipios are scored in the
+        table but fall outside the map frame.
 
         **Sources:** FCC National Broadband Map, Fixed Broadband Summary by
         Geography, data as of June 30, 2026; Census Bureau ACS 5-year 2024,
         tables B28002 (subscriptions), B19013 (median income), B01003
         (population). Speeds are maximum advertised, as reported by
-        providers. County boundaries: U.S. Census Bureau (2020). Four
-        counties score in the table but have no current boundary to draw
-        (Alaska's Chugach, Copper River, and Kusilvak census areas, and
-        South Dakota's Oglala Lakota County) — the boundary file predates
-        their current FIPS codes.
+        providers. County boundaries: U.S. Census Bureau (2020).
         """
     )
 
