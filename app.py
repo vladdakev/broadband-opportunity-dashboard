@@ -73,15 +73,32 @@ st.caption(
 )
 
 # --- KPIs ---
+# Custom cards instead of st.metric: metric values never wrap, so a long
+# county name ("Claiborne Parish, Louisiana") gets cut off with an
+# ellipsis. These cards wrap the county name onto a second line.
+def kpi_card(label, value, sub=""):
+    st.markdown(
+        f'<div style="line-height:1.25">'
+        f'<div style="font-size:13px;opacity:0.65">{label}</div>'
+        f'<div style="font-size:30px;font-weight:700;line-height:1.15">{value}</div>'
+        f'<div style="font-size:13px;opacity:0.8">{sub}</div></div>',
+        unsafe_allow_html=True,
+    )
+
+
 top = df.iloc[0]
 median_score = df["score"].median()
 high_gap = int((df["gig_gap_pct"] > 75).sum())
 total_unsub = int((df["unsub_pct"] / 100 * df["households"]).sum())
 c1, c2, c3, c4 = st.columns(4)
-c1.metric("Highest opportunity", f"{top['county']} — {top['score']}")
-c2.metric("Median county score", f"{median_score:.1f}")
-c3.metric("Counties where >75% lack gigabit", high_gap)
-c4.metric("Unsubscribed households nationwide", f"{total_unsub:,}")
+with c1:
+    kpi_card("Highest opportunity", f"{top['score']}", top["county"])
+with c2:
+    kpi_card("Median county score", f"{median_score:.1f}", f"across {N:,} counties")
+with c3:
+    kpi_card("Counties where >75% lack gigabit", f"{high_gap:,}", f"of {N:,} counties")
+with c4:
+    kpi_card("Unsubscribed households nationwide", f"{total_unsub:,}", "")
 
 # --- Map ---
 st.markdown("### Where the opportunity is")
@@ -107,8 +124,8 @@ fig = px.choropleth_mapbox(
 )
 fig.update_traces(
     hovertemplate=(
-        "<b style=\"font-size:15px\">%{hovertext}</b><br>"
-        "<span style=\"font-size:24px;color:#5EEAD4\"><b>%{z:.1f}</b></span>"
+        "<b style=\"font-size:15px\">%{hovertext}</b><br><br>"
+        "<span style=\"font-size:20px;color:#5EEAD4\"><b>%{z:.1f}</b></span>"
         "<span style=\"font-size:12px;color:#C7C5D6\"> / 100 · %{customdata[4]}</span><br>"
         "<span style=\"color:#A8A5BC\">Lack gigabit</span> · %{customdata[0]:.1f}%<br>"
         "<span style=\"color:#A8A5BC\">Unsubscribed</span> · %{customdata[1]:.1f}%<br>"
@@ -123,7 +140,7 @@ fig.update_layout(
     hoverlabel=dict(
         bgcolor="#1E1B2E",
         bordercolor="#5EEAD4",
-        font=dict(color="#FFFFFF", size=13, family="Inter, system-ui, sans-serif"),
+        font=dict(color="#FFFFFF", size=14, family="Inter, system-ui, sans-serif"),
         align="left",
     ),
 )
