@@ -37,14 +37,17 @@ WEIGHTS = {
 
 
 @st.cache_data
-def load_data():
-    df = pd.read_csv(SCORES_CSV, dtype={"fips": str})
-    with open(GEOJSON) as fh:
+def load_data(scores_csv, geojson_path):
+    # File paths are arguments (not globals) so the cache key changes
+    # whenever the data files change; otherwise a redeploy can serve
+    # stale data after the file names switch.
+    df = pd.read_csv(scores_csv, dtype={"fips": str})
+    with open(geojson_path) as fh:
         geo = json.load(fh)
     return df, geo
 
 
-df, geo = load_data()
+df, geo = load_data(SCORES_CSV, GEOJSON)
 df = df.sort_values("score", ascending=False).reset_index(drop=True)
 df["rank"] = df.index + 1
 N = len(df)
