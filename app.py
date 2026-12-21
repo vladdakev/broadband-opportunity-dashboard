@@ -1,6 +1,175 @@
+"""Broadband Opportunity Dashboard — Florida.
+
+Scores every Florida county 0-100 on broadband investment opportunity,
+from public FCC Broadband Data Collection (June 2026) and Census ACS
+5-year 2024 data. No Verizon IP; all data is public.
+"""
+
+import json
+
+import pandas as pd
+import plotly.express as px
 import streamlit as st
 
-st.set_page_config(page_title="Broadband Opportunity Dashboard", layout="wide")
+st.set_page_config(
+    page_title="Broadband Opportunity Dashboard — Florida",
+    page_icon="📡",
+    layout="wide",
+)
+
+SCORES_CSV = "florida_county_scores.csv"
+GEOJSON = "florida_counties.geojson"
+
+WEIGHTS = {
+    "Gigabit gap (no 1000/100 Mbps)": 0.40,
+    "Unsubscribed households": 0.30,
+    "Market size (locations, log-scaled)": 0.20,
+    "Affordability headwind (low income)": 0.10,
+}
+
+
+@st.cache_data
+def load_data():
+    df = pd.read_csv(SCORES_CSV, dtype={"fips": str})
+    with open(GEOJSON) as fh:
+        geo = json.load(fh)
+    return df, geo
+
+
+df, geo = load_data()
+df = df.sort_values("score", ascending=False).reset_index(drop=True)
+df["rank"] = df.index + 1
+
 st.title("Broadband Opportunity Dashboard")
-st.write("Where broadband investment pays off — scoring every U.S. county on unserved locations, unsubscribed households, market size, and affordability.")
-st.info("Building now — Florida first, then national. Check back soon.")
+st.subheader("Florida — every county scored on broadband investment opportunity")
+st.caption(
+    "FCC Broadband Data Collection, availability as of June 30, 2026 "
+    "(published Dec 8, 2026) · Census ACS 5-year 2024 · "
+    "Score 0–100, higher means more opportunity"
+)
+
+# --- KPIs ---
+top = df.iloc[0]
+median_score = df["score"].median()
+high_gap = int((df["gig_gap_pct"] > 75).sum())
+total_unsub = int((df["unsub_pct"] / 100 * df["households"]).sum())
+c1, c2, c3, c4 = st.columns(4)
+c1.metric("Highest opportunity", f"{top['county'].replace(', FL', '')} — {top['score']}")
+c2.metric("Median county score", f"{median_score:.1f}")
+c3.metric("Counties where >75% lack gigabit", high_gap)
+c4.metric("Unsubscribed households statewide", f"{total_unsub:,}")
+
+# --- Map ---
+st.markdown("### Where the opportunity is")
+fig = px.choropleth_mapbox(
+    df,
+    geojson=geo,
+    locations="fips",
+    featureidkey="properties.GEOID",
+    color="score",
+    color_continuous_scale=[
+        (0.0, "#E6FFF9"),
+        (0.35, "#5EEAD4"),
+        (0.7, "#7C6FF0"),
+        (1.0, "#2D2A4A"),
+    ],
+    range_color=(df["score"].min(), df["score"].max()),
+    mapbox_style="carto-positron",
+    zoom=5.4,
+    center={"lat": 28.6, "lon": -82.4},
+    opacity=0.85,
+    hover_name="county",
+    hover_data={
+        "fips": False,
+        "score": ":.1f",
+        "gig_gap_pct": ":.1f",
+        "unsub_pct": ":.1f",
+        "med_income": ":,",
+        "units": ":,",
+    },
+    labels={
+        "score": "Opportunity score",
+        "gig_gap_pct": "Lack gigabit (%)",
+        "unsub_pct": "Unsubscribed (%)",
+        "med_income": "Median income ($)",
+        "units": "Serviceable locations",
+    },
+)
+fig.update_layout(margin={"r": 0, "t": 0, "l": 0, "b": 0}, height=560)
+st.plotly_chart(fig, use_container_width=True)
+
+# --- Ranked table ---
+st.markdown("### Ranked counties")
+table = df[
+    ["rank", "county", "score", "gig_gap_pct", "unsub_pct", "med_income", "units"]
+].rename(
+    columns={
+        "rank": "Rank",
+        "county": "County",
+        "score": "Score",
+        "gig_gap_pct": "Lack gigabit (%)",
+        "unsub_pct": "Unsubscribed (%)",
+        "med_income": "Median income ($)",
+        "units": "Locations",
+    }
+)
+st.dataframe(table, use_container_width=True, hide_index=True)
+
+# --- County detail ---
+st.markdown("### Look closer at a county")
+choice = st.selectbox(
+    "County",
+    df["county"].tolist(),
+    index=int(df[df["fips"] == "12057"].index[0]),
+)
+row = df[df["county"] == choice].iloc[0]
+d1, d2, d3, d4 = st.columns(4)
+d1.metric("Opportunity score", f"{row['score']} (rank {int(row['rank'])} of 67)")
+d2.metric("Lack gigabit", f"{row['gig_gap_pct']}%")
+d3.metric("Unsubscribed households", f"{row['unsub_pct']}%")
+d4.metric("Median household income", f"${int(row['med_income']):,}")
+
+st.markdown(
+    f"**{row['county']}** has {int(row['units']):,} serviceable locations. "
+    f"{row['gig_gap_pct']}% of them cannot get gigabit service, and "
+    f"{row['unsub_pct']}% of households have no broadband subscription. "
+    "The score weighs the gigabit gap most heavily, because basic 100/20 Mbps "
+    "service is essentially universal in Florida — the gap that remains is "
+    "speed and adoption, not basic availability."
+)
+
+# --- Methodology ---
+with st.expander("How the score works"):
+    st.markdown(
+        """
+        Each county scores 0–100 from four components:
+
+        - **Gigabit gap (40%)** — share of serviceable locations without
+          1000/100 Mbps service, from the FCC Broadband Data Collection.
+        - **Unsubscribed households (30%)** — share of households with
+          internet access but no subscription, plus households with no
+          internet at all (Census ACS table B28002).
+        - **Market size (20%)** — total serviceable locations, log-scaled,
+          so a county has to be much larger to earn much more.
+        - **Affordability headwind (10%)** — lower median household income
+          (ACS B19013) scores higher, since affordability is a barrier to
+          adoption.
+
+        **Why gigabit, not 100/20?** At the FCC's 100/20 Mbps benchmark,
+        Florida is essentially fully served — the unserved share rounds to
+        0.0% in all 67 counties. The real supply gap in Florida is gigabit
+        availability, so the score measures that instead. Nationally, the
+        100/20 gap still varies widely.
+
+        **Sources:** FCC National Broadband Map, Fixed Broadband Summary by
+        Geography, data as of June 30, 2026; Census Bureau ACS 5-year 2024,
+        tables B28002 (subscriptions), B19013 (median income), B01003
+        (population). Speeds are maximum advertised, as reported by
+        providers. County boundaries: U.S. Census Bureau (2020).
+        """
+    )
+
+st.caption(
+    "Built by Vlad Dakev · Public data only · "
+    "Code and data: github.com/vladdakev/broadband-opportunity-dashboard"
+)
