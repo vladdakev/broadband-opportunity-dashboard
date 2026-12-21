@@ -1,8 +1,16 @@
-"""Broadband Opportunity Dashboard — Florida.
+"""Broadband Opportunity Dashboard — National.
 
-Scores every Florida county 0-100 on broadband investment opportunity,
+Scores every U.S. county 0-100 on broadband investment opportunity,
 from public FCC Broadband Data Collection (June 2026) and Census ACS
 5-year 2024 data. No Verizon IP; all data is public.
+
+Coverage: 3,212 counties (50 states + DC + Puerto Rico). Connecticut's
+8 counties are excluded: the Census Bureau now reports Connecticut by
+planning region, which does not line up with the FCC's county geography.
+De Baca County, NM is excluded: the Census reports no median household
+income for it. Four counties (three Alaska census areas and Oglala
+Lakota County, SD) appear in the table but not on the map, because the
+county boundary file predates them.
 """
 
 import json
@@ -12,13 +20,13 @@ import plotly.express as px
 import streamlit as st
 
 st.set_page_config(
-    page_title="Broadband Opportunity Dashboard — Florida",
+    page_title="Broadband Opportunity Dashboard — National",
     page_icon="📡",
     layout="wide",
 )
 
-SCORES_CSV = "florida_county_scores.csv"
-GEOJSON = "florida_counties.geojson"
+SCORES_CSV = "national_county_scores.csv"
+GEOJSON = "us_counties.geojson"
 
 WEIGHTS = {
     "Gigabit gap (no 1000/100 Mbps)": 0.40,
@@ -39,13 +47,15 @@ def load_data():
 df, geo = load_data()
 df = df.sort_values("score", ascending=False).reset_index(drop=True)
 df["rank"] = df.index + 1
+N = len(df)
 
 st.title("Broadband Opportunity Dashboard")
-st.subheader("Florida — every county scored on broadband investment opportunity")
+st.subheader("National — every U.S. county scored on broadband investment opportunity")
 st.caption(
     "FCC Broadband Data Collection, availability as of June 30, 2026 "
     "(published Dec 8, 2026) · Census ACS 5-year 2024 · "
-    "Score 0–100, higher means more opportunity"
+    "Score 0–100, higher means more opportunity · "
+    f"{N:,} counties"
 )
 
 # --- KPIs ---
@@ -54,10 +64,10 @@ median_score = df["score"].median()
 high_gap = int((df["gig_gap_pct"] > 75).sum())
 total_unsub = int((df["unsub_pct"] / 100 * df["households"]).sum())
 c1, c2, c3, c4 = st.columns(4)
-c1.metric("Highest opportunity", f"{top['county'].replace(', FL', '')} — {top['score']}")
+c1.metric("Highest opportunity", f"{top['county']} — {top['score']}")
 c2.metric("Median county score", f"{median_score:.1f}")
 c3.metric("Counties where >75% lack gigabit", high_gap)
-c4.metric("Unsubscribed households statewide", f"{total_unsub:,}")
+c4.metric("Unsubscribed households nationwide", f"{total_unsub:,}")
 
 # --- Map ---
 st.markdown("### Where the opportunity is")
@@ -65,7 +75,7 @@ fig = px.choropleth_mapbox(
     df,
     geojson=geo,
     locations="fips",
-    featureidkey="properties.GEOID",
+    featureidkey="id",
     color="score",
     color_continuous_scale=[
         (0.0, "#E6FFF9"),
@@ -75,8 +85,8 @@ fig = px.choropleth_mapbox(
     ],
     range_color=(df["score"].min(), df["score"].max()),
     mapbox_style="carto-positron",
-    zoom=5.4,
-    center={"lat": 28.6, "lon": -82.4},
+    zoom=3.1,
+    center={"lat": 39.8, "lon": -98.6},
     opacity=0.85,
     hover_name="county",
     hover_data={
@@ -124,7 +134,7 @@ choice = st.selectbox(
 )
 row = df[df["county"] == choice].iloc[0]
 d1, d2, d3, d4 = st.columns(4)
-d1.metric("Opportunity score", f"{row['score']} (rank {int(row['rank'])} of 67)")
+d1.metric("Opportunity score", f"{row['score']} (rank {int(row['rank'])} of {N:,})")
 d2.metric("Lack gigabit", f"{row['gig_gap_pct']}%")
 d3.metric("Unsubscribed households", f"{row['unsub_pct']}%")
 d4.metric("Median household income", f"${int(row['med_income']):,}")
@@ -134,8 +144,10 @@ st.markdown(
     f"{row['gig_gap_pct']}% of them cannot get gigabit service, and "
     f"{row['unsub_pct']}% of households have no broadband subscription. "
     "The score weighs the gigabit gap most heavily, because basic 100/20 Mbps "
-    "service is essentially universal in Florida — the gap that remains is "
-    "speed and adoption, not basic availability."
+    "service is essentially universal in most of the country — the gap that "
+    "remains is speed and adoption, not basic availability. In the counties "
+    "where 100/20 service is still missing, that shows up in the same "
+    "direction: fewer locations served at any speed means fewer at gigabit too."
 )
 
 # --- Methodology ---
@@ -147,8 +159,8 @@ with st.expander("How the score works"):
         - **Gigabit gap (40%)** — share of serviceable locations without
           1000/100 Mbps service, from the FCC Broadband Data Collection.
         - **Unsubscribed households (30%)** — share of households with
-          internet access but no subscription, plus households with no
-          internet at all (Census ACS table B28002).
+          no broadband subscription (Census ACS table B28002: total
+          households minus households with broadband of any type).
         - **Market size (20%)** — total serviceable locations, log-scaled,
           so a county has to be much larger to earn much more.
         - **Affordability headwind (10%)** — lower median household income
@@ -156,16 +168,30 @@ with st.expander("How the score works"):
           adoption.
 
         **Why gigabit, not 100/20?** At the FCC's 100/20 Mbps benchmark,
-        Florida is essentially fully served — the unserved share rounds to
-        0.0% in all 67 counties. The real supply gap in Florida is gigabit
-        availability, so the score measures that instead. Nationally, the
-        100/20 gap still varies widely.
+        most counties are essentially fully served — the unserved share
+        rounds to 0.0% in the large majority of counties. The real supply
+        gap is gigabit availability, so the score measures that instead.
+        Where 100/20 service is still missing, it is captured in the
+        gigabit gap as well.
+
+        **Coverage:** 3,212 counties. Connecticut's 8 counties are
+        excluded because the Census Bureau now reports Connecticut by
+        planning region, which does not line up with the FCC's county
+        geography. De Baca County, NM is excluded because the Census
+        reports no median household income for it. Four counties appear
+        in the table but not on the map because the boundary file
+        predates them (three Alaska census areas and Oglala Lakota
+        County, SD).
 
         **Sources:** FCC National Broadband Map, Fixed Broadband Summary by
         Geography, data as of June 30, 2026; Census Bureau ACS 5-year 2024,
         tables B28002 (subscriptions), B19013 (median income), B01003
         (population). Speeds are maximum advertised, as reported by
-        providers. County boundaries: U.S. Census Bureau (2020).
+        providers. County boundaries: U.S. Census Bureau (2020). Four
+        counties score in the table but have no current boundary to draw
+        (Alaska's Chugach, Copper River, and Kusilvak census areas, and
+        South Dakota's Oglala Lakota County) — the boundary file predates
+        their current FIPS codes.
         """
     )
 
