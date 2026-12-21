@@ -52,6 +52,17 @@ df = df.sort_values("score", ascending=False).reset_index(drop=True)
 df["rank"] = df.index + 1
 N = len(df)
 
+
+def _tier(score):
+    if score >= 50:
+        return "High opportunity"
+    if score >= 35:
+        return "Moderate opportunity"
+    return "Lower opportunity"
+
+
+df["tier"] = df["score"].map(_tier)
+
 st.title("Broadband Opportunity Dashboard")
 st.subheader("National — every U.S. county scored on broadband investment opportunity")
 st.caption(
@@ -92,23 +103,30 @@ fig = px.choropleth_mapbox(
     center={"lat": 39.8, "lon": -98.6},
     opacity=0.85,
     hover_name="county",
-    hover_data={
-        "fips": False,
-        "score": ":.1f",
-        "gig_gap_pct": ":.1f",
-        "unsub_pct": ":.1f",
-        "med_income": ":,",
-        "units": ":,",
-    },
-    labels={
-        "score": "Opportunity score",
-        "gig_gap_pct": "Lack gigabit (%)",
-        "unsub_pct": "Unsubscribed (%)",
-        "med_income": "Median income ($)",
-        "units": "Serviceable locations",
-    },
+    custom_data=["gig_gap_pct", "unsub_pct", "med_income", "units", "tier"],
 )
-fig.update_layout(margin={"r": 0, "t": 0, "l": 0, "b": 0}, height=560)
+fig.update_traces(
+    hovertemplate=(
+        "<b style=\"font-size:15px\">%{hovertext}</b><br>"
+        "<span style=\"font-size:24px;color:#5EEAD4\"><b>%{z:.1f}</b></span>"
+        "<span style=\"font-size:12px;color:#C7C5D6\"> / 100 · %{customdata[4]}</span><br>"
+        "<span style=\"color:#A8A5BC\">Lack gigabit</span> · %{customdata[0]:.1f}%<br>"
+        "<span style=\"color:#A8A5BC\">Unsubscribed</span> · %{customdata[1]:.1f}%<br>"
+        "<span style=\"color:#A8A5BC\">Median income</span> · $%{customdata[2]:,.0f}<br>"
+        "<span style=\"color:#A8A5BC\">Serviceable locations</span> · %{customdata[3]:,.0f}<br>"
+        "<extra></extra>"
+    )
+)
+fig.update_layout(
+    margin={"r": 0, "t": 0, "l": 0, "b": 0},
+    height=560,
+    hoverlabel=dict(
+        bgcolor="#1E1B2E",
+        bordercolor="#5EEAD4",
+        font=dict(color="#FFFFFF", size=13, family="Inter, system-ui, sans-serif"),
+        align="left",
+    ),
+)
 st.plotly_chart(fig, use_container_width=True)
 
 # --- Ranked table ---
